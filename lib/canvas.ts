@@ -1,6 +1,7 @@
 import "server-only";
 import { ObjectId } from "mongodb";
 import { getDatabase } from "@/lib/mongodb";
+import { canEditTask } from "@/lib/permissions";
 import { findAccessibleProject } from "@/lib/project-access";
 import { text } from "@/lib/board-data";
 
@@ -17,6 +18,7 @@ export type CanvasDocument = {
   updatedAt: string;
   task: { id: string; key: string; title: string };
   projectId: string;
+  canEdit: boolean;
 };
 
 /** Maximum JSON size of a saved scene (MongoDB documents are capped at 16 MB). */
@@ -48,8 +50,9 @@ export async function getCanvasForUser(userId: string, canvasId: string): Promis
   if (!canvas) return null;
   const project = await findAccessibleProject(db, userId, String(canvas.projectId));
   if (!project) return null;
-  const task = await db.collection("tasks").findOne({ _id: canvas.taskId, projectId: project._id }, { projection: { key: 1, title: 1 } });
+  const task = await db.collection("tasks").findOne({ _id: canvas.taskId, projectId: project._id }, { projection: { key: 1, title: 1, createdBy: 1, assigneeId: 1, sprintId: 1 } });
   if (!task) return null;
+  const sprint = task.sprintId ? await db.collection("sprints").findOne({ _id: new ObjectId(String(task.sprintId)) }, { projection: { createdBy: 1 } }) : null;
   return {
     id: String(canvas._id),
     title: text(canvas.title, "Untitled canvas"),
@@ -59,5 +62,6 @@ export async function getCanvasForUser(userId: string, canvasId: string): Promis
     updatedAt: iso(canvas.updatedAt),
     task: { id: String(task._id), key: text(task.key, "TASK"), title: text(task.title, "Untitled task") },
     projectId: String(project._id),
+    canEdit: canEditTask(project, sprint, task, userId),
   };
 }

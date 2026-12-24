@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { ObjectId } from "mongodb";
 import { getCurrentUser } from "@/lib/auth";
 import { getDatabase } from "@/lib/mongodb";
+import { recordHistory } from "@/lib/history";
 import { findAccessibleProject } from "@/lib/project-access";
 import { dateRangeIsValid, isValidDateOnly } from "@/lib/date-validation";
 
@@ -41,6 +42,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ pro
       createdAt: now,
       updatedAt: now,
     });
+    await recordHistory(db, { projectId: project._id, kind: "sprint", itemId: result.insertedId, itemTitle: title, sprintId: result.insertedId, user, action: "created" });
     return NextResponse.json({ id: String(result.insertedId) }, { status: 201 });
   } catch (error) {
     console.error("Sprint creation failed", error);

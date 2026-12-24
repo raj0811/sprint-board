@@ -3,9 +3,14 @@ import { ObjectId, type Document } from "mongodb";
 import { getDatabase } from "@/lib/mongodb";
 import { getProjectTeam, ownerIdOf, type Team } from "@/lib/team";
 import { listFeatures, type Feature } from "@/lib/features";
+import { canAssignTask } from "@/lib/assign";
+import { canEditSprint, canEditTask } from "@/lib/permissions";
+import { getProjectStats, type ProjectStats } from "@/lib/overview";
 import { toAttachment, toAttachments, type ImageAttachment } from "@/lib/images";
 
-export type TaskStatus = "To do" | "In progress" | "Done";
+import { TASK_STATUSES, type TaskStatus } from "@/lib/status";
+
+export type { TaskStatus };
 export type Task = {
   id: string;
   key: string;
@@ -16,6 +21,10 @@ export type Task = {
   kind: "Story" | "Bug" | "Task";
   priority: "High" | "Medium" | "Low";
   assignee: string;
+  assigneeId: string;
+  /** Whether the signed-in user may change the assignee. */
+  canAssign: boolean;
+  canEdit: boolean;
   initials: string;
   color: string;
   status: TaskStatus;
@@ -26,8 +35,11 @@ export type Task = {
 };
 /** `shared` is true when someone else owns the project and the user is a team member. */
 export type ProjectOption = { id: string; name: string; shared: boolean; logo: ImageAttachment | null };
-export type Sprint = { id: string; name: string; description: string; status: string; startDate: string; deadline: string; images: ImageAttachment[] };
+export type ProjectSummary = ProjectOption & { description: string } & ProjectStats;
+export type Sprint = { id: string; name: string; description: string; status: string; startDate: string; deadline: string; images: ImageAttachment[]; canEdit: boolean };
 export type BoardData = {
+  /** Set only on the home page (no project selected); `project` is null then. */
+  overview: ProjectSummary[] | null;
   project: (ProjectOption & { description: string }) | null;
   projects: ProjectOption[];
   sprints: Sprint[];
@@ -46,7 +58,7 @@ export function mapStatus(value: unknown): TaskStatus {
   const status = text(value).toLowerCase().replaceAll("_", " ");
   if (["done", "complete", "completed"].includes(status)) return "Done";
   if (["in progress", "inprogress", "doing"].includes(status)) return "In progress";
-  return "To do";
+  return TASK_STATUSES.find((item) => item.toLowerCase() === status) ?? "To do";
 }
 
 function initials(name: string) {
@@ -84,7 +96,17 @@ export async function getBoardData(userId: string, selectedProjectId?: string, s
   }));
   const selected = selectedProjectId ? projects.find((project) => project.id === selectedProjectId) : undefined;
   const project = accessibleProjects.find((item) => String(item._id) === selected?.id) ?? accessibleProjects[0];
-  if (!project) return { project: null, projects: [], sprints: [], sprint: null, tasks: [], backlogCount: 0, team: null, features: [] };
+  // Home page: no project in the URL, so summarise all of them instead of opening one.
+  if (project && !selectedProjectId) {
+    const stats = await getProjectStats(db, accessibleProjects.flatMap((item) => objectIdOrString(String(item._id))));
+    const overview = projects.map((item, index) => ({
+      ...item,
+      description: text(accessibleProjects[index].description),
+      ...(stats.get(item.id) ?? { sprintsDone: 0, sprintsTotal: 0, featuresDone: 0, featuresTotal: 0 }),
+    }));
+    return { overview, project: null, projects, sprints: [], sprint: null, tasks: [], backlogCount: 0, team: null, features: [] };
+  }
+  if (!project) return { overview: null, project: null, projects: [], sprints: [], sprint: null, tasks: [], backlogCount: 0, team: null, features: [] };
 
   const projectId = String(project._id);
   const projectRefs = objectIdOrString(projectId);
@@ -97,6 +119,7 @@ export async function getBoardData(userId: string, selectedProjectId?: string, s
     startDate: dateText(item.startDate),
     deadline: dateText(item.deadline ?? item.endDate),
     images: toAttachments(item.images),
+    canEdit: canEditSprint(project, item, userId),
   }));
   const sprint = sprints.find((item) => item.id === selectedSprintId)
     ?? sprints.find((item) => ["active", "in progress"].includes(item.status.toLowerCase()))
@@ -115,9 +138,11 @@ export async function getBoardData(userId: string, selectedProjectId?: string, s
     getProjectTeam(db, project, userId),
     listFeatures(db, project._id),
   ]);
-  const tasks = storedTasks.map((task, index) => mapTask(task, index, counts.get(String(task._id))));
+  const sprintDoc = storedSprints.find((item) => String(item._id) === sprint?.id);
+  const tasks = storedTasks.map((task, index) => ({ ...mapTask(task, index, counts.get(String(task._id))), canAssign: canAssignTask(project, sprintDoc, task, userId), canEdit: canEditTask(project, sprintDoc, task, userId) }));
 
   return {
+    overview: null,
     projects,
     project: {
       id: projectId,
@@ -176,6 +201,9 @@ export function mapTask(task: Document, index: number, counts?: TaskCounts): Tas
     kind: (["Story", "Bug", "Task"].includes(kind) ? kind : "Task") as Task["kind"],
     priority: (["High", "Medium", "Low"].includes(priority) ? priority : "Medium") as Task["priority"],
     assignee,
+    assigneeId: String(task.assigneeId ?? ""),
+    canAssign: false,
+    canEdit: false,
     initials: initials(assignee),
     color: ["lavender", "mint", "peach", "sky", "plum"][index % 5],
     status: mapStatus(task.status),

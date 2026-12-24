@@ -1,13 +1,14 @@
 import { NextResponse } from "next/server";
 import { ObjectId } from "mongodb";
 import { MAX_SCENE_BYTES } from "@/lib/canvas";
-import { resolveTask } from "@/lib/task-access";
+import { recordHistory } from "@/lib/history";
+import { resolveEditableTask } from "@/lib/task-access";
 
 type RouteContext = { params: Promise<{ projectId: string; taskId: string; canvasId: string }> };
 
 async function resolveCanvas(context: RouteContext) {
   const { projectId, taskId, canvasId } = await context.params;
-  const resolved = await resolveTask(projectId, taskId);
+  const resolved = await resolveEditableTask(projectId, taskId);
   if ("response" in resolved) return { response: resolved.response };
   if (!ObjectId.isValid(canvasId)) return { response: NextResponse.json({ error: "Canvas not found." }, { status: 404 }) };
   const canvas = await resolved.db.collection("canvases").findOne({ _id: new ObjectId(canvasId), taskId: resolved.task._id }, { projection: { _id: 1 } });
@@ -55,6 +56,7 @@ export async function DELETE(_request: Request, context: RouteContext) {
     const resolved = await resolveCanvas(context);
     if ("response" in resolved) return resolved.response;
     await resolved.db.collection("canvases").deleteOne({ _id: resolved.canvas._id });
+    await recordHistory(resolved.db, { projectId: resolved.project._id, kind: "task", itemId: resolved.task._id, itemTitle: resolved.task.title, taskId: resolved.task._id, sprintId: resolved.task.sprintId, user: resolved.user, action: "deleted a canvas from" });
     return NextResponse.json({ ok: true });
   } catch (error) {
     console.error("Canvas deletion failed", error);

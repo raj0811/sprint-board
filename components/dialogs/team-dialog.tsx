@@ -52,6 +52,14 @@ export function TeamDialog({ projectId, projectName, team, currentUserId, onClos
     else router.refresh();
   }
 
+  async function setAdmin(memberId: string, admin: boolean) {
+    setError("");
+    setNotice("");
+    const result = await send(`/api/projects/${projectId}/members/${memberId}`, "PATCH", { admin });
+    if (result.error) setError(result.error);
+    else router.refresh();
+  }
+
   return <div className="fixed inset-0 z-[60] flex items-end justify-center bg-overlay backdrop-blur-[2px] sm:items-center sm:p-5" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
     <div role="dialog" aria-modal="true" aria-labelledby="team-title" className="max-h-[92dvh] w-full overflow-y-auto rounded-t-3xl bg-surface p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] shadow-[0_20px_70px_#0000004d] sm:max-w-[520px] sm:rounded-2xl sm:p-6">
       <div className="mx-auto -mt-1 mb-4 h-1 w-10 rounded-full bg-line sm:hidden" />
@@ -69,7 +77,7 @@ export function TeamDialog({ projectId, projectName, team, currentUserId, onClos
           <input id="invite-email" type="email" required autoFocus value={email} onChange={(event) => setEmail(event.target.value)} placeholder="teammate@example.com" className="h-11 min-w-0 flex-1 rounded-xl border border-line bg-surface px-3 text-base text-ink outline-none placeholder:text-faint focus:border-brand-200 focus:ring-2 focus:ring-brand-100 sm:text-sm" />
           <button type="submit" disabled={busy || !email.trim()} className="flex h-11 shrink-0 items-center gap-1.5 rounded-xl bg-brand-500 px-4 text-sm font-semibold text-white hover:bg-brand-600 disabled:cursor-not-allowed disabled:opacity-40"><Icon name="mail" size={16} />{busy ? "Inviting…" : "Invite"}</button>
         </div>
-        <p className="mb-0 mt-2 text-xs leading-relaxed text-muted">Team members can see and edit every sprint, task, subtask and comment in this project. People who already have an account are added right away.</p>
+        <p className="mb-0 mt-2 text-xs leading-relaxed text-muted">Members can see the whole project, comment, and edit what they created or are assigned. Admins can also edit, assign and delete any task. People who already have an account are added right away.</p>
       </form> : <p className="m-0 rounded-xl bg-sunken px-3 py-2.5 text-sm text-muted">You&apos;re a member of this project. Only the owner can invite or remove people.</p>}
 
       {notice && <p role="status" className="mb-0 mt-4 rounded-xl bg-success-soft px-3 py-2.5 text-sm text-success-ink">{notice}</p>}
@@ -85,6 +93,8 @@ export function TeamDialog({ projectId, projectName, team, currentUserId, onClos
               <div className="truncate text-sm font-semibold">{member.name}{isMe && <span className="font-normal text-muted"> (you)</span>}</div>
               <div className="truncate text-xs text-muted">{member.email}</div>
             </div>
+            {member.role === "admin" && <span className="rounded-md bg-success-soft px-2 py-0.5 text-[11px] font-semibold text-success-ink">Admin</span>}
+            {team.isOwner && member.role !== "owner" && <button onClick={() => setAdmin(member.id, member.role !== "admin")} className="h-8 shrink-0 rounded-lg px-2.5 text-xs font-semibold text-brand-600 hover:bg-brand-50">{member.role === "admin" ? "Remove admin" : "Make admin"}</button>}
             {member.role === "owner"
               ? <span className="rounded-md bg-brand-50 px-2 py-0.5 text-[11px] font-semibold text-brand-700">Owner</span>
               : isMe

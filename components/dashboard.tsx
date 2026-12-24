@@ -5,11 +5,13 @@ import { useRouter } from "next/navigation";
 import { CreateDialog, type CreateExtra } from "@/components/dialogs/create-dialog";
 import { DeleteDialog } from "@/components/dialogs/delete-dialog";
 import { TeamDialog } from "@/components/dialogs/team-dialog";
+import { AllProjects } from "@/components/project/all-projects";
 import { FeatureList } from "@/components/project/feature-list";
 import { ProjectOverview } from "@/components/project/project-overview";
 import { Sidebar } from "@/components/sidebar";
 import { SprintBoard, type BoardColumns, type StatusFilter } from "@/components/sprint/sprint-board";
 import { Topbar } from "@/components/topbar";
+import { AssignContext } from "@/components/ui/assignee-select";
 import { Icon } from "@/components/ui/icon";
 import type { BoardData, Sprint, Task, TaskStatus } from "@/lib/board-data";
 import { useStoredString } from "@/lib/use-stored-value";
@@ -142,6 +144,13 @@ export function Dashboard({ board, user }: DashboardProps) {
     }
   }
 
+  async function assignTask(task: Task, assigneeId: string) {
+    if (!board.project) return null;
+    const error = await mutate(`/api/projects/${board.project.id}/tasks/${task.id}`, "PATCH", { assigneeId });
+    if (error) setActionError(error);
+    return error;
+  }
+
   async function reorderTasks(columns: BoardColumns) {
     if (!board.project || !board.sprint) return;
     const error = await mutate(`/api/projects/${board.project.id}/tasks/order`, "PUT", { sprintId: board.sprint.id, columns });
@@ -178,14 +187,14 @@ export function Dashboard({ board, user }: DashboardProps) {
 
   return (
     <div className="flex min-h-screen bg-canvas text-ink">
-      <Sidebar projects={board.projects} selectedProjectId={board.project?.id} userName={user.name || user.email} userEmail={user.email} open={menuOpen} onClose={closeMenu} onAddProject={() => setDialog({ type: "project" })} collapsed={sidebarCollapsed} onToggleCollapsed={toggleSidebar} />
+      <Sidebar projects={board.projects} selectedProjectId={board.project?.id} userName={user.name || user.email} userEmail={user.email} open={menuOpen} onClose={closeMenu} onOpen={() => setMenuOpen(true)} onAddProject={() => setDialog({ type: "project" })} collapsed={sidebarCollapsed} onToggleCollapsed={toggleSidebar} />
       <div className="flex min-w-0 flex-1 flex-col">
         <Topbar projectName={board.project?.name} onOpenMenu={() => setMenuOpen(true)} />
         <main className="mx-auto w-full max-w-[1400px] flex-1 px-4 pb-28 pt-5 sm:px-6 sm:pb-10 lg:px-10 lg:pt-8">
           {board.project ? <>
             <ProjectOverview project={board.project} team={board.team} onOpenTeam={() => setTeamOpen(true)} onEdit={() => setDialog({ type: "project", editProject: true })} />
             <FeatureList projectId={board.project.id} features={board.features} />
-            <SprintBoard
+            <AssignContext value={{ members: board.team?.members ?? [], onAssign: assignTask }}><SprintBoard
               projectId={board.project.id}
               tasks={tasks}
               backlogCount={board.backlogCount}
@@ -206,8 +215,8 @@ export function Dashboard({ board, user }: DashboardProps) {
               onSelectSprint={(sprintId) => router.replace(`/?project=${board.project!.id}&sprint=${sprintId}`)}
               onReorderTasks={reorderTasks}
               onError={setActionError}
-            />
-          </> : <section className="mx-auto mt-10 max-w-md rounded-2xl border border-line bg-surface px-6 py-14 text-center shadow-sm sm:mt-16">
+            /></AssignContext>
+          </> : board.overview ? <AllProjects projects={board.overview} onAddProject={() => setDialog({ type: "project" })} /> : <section className="mx-auto mt-10 max-w-md rounded-2xl border border-line bg-surface px-6 py-14 text-center shadow-sm sm:mt-16">
             <span className="mx-auto grid size-12 place-items-center rounded-2xl bg-brand-50 text-brand-500"><Icon name="folder" size={22} /></span>
             <h1 className="mt-4 text-lg font-semibold">Start with a project</h1>
             <p className="mx-auto mt-2 max-w-xs text-sm text-muted">Projects hold your sprints, and sprints hold your tasks.</p>

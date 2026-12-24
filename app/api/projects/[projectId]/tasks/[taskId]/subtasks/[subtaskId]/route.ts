@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 import { ObjectId } from "mongodb";
+import { changesBetween, recordHistory, snapshotOf } from "@/lib/history";
+import { canEditSubtask } from "@/lib/permissions";
 import { resolveTask, SUBTASK_STATUSES } from "@/lib/task-access";
 
 type RouteContext = { params: Promise<{ projectId: string; taskId: string; subtaskId: string }> };
@@ -11,6 +13,9 @@ async function resolveSubtask(context: RouteContext) {
   if (!ObjectId.isValid(subtaskId)) return { response: NextResponse.json({ error: "Subtask not found." }, { status: 404 }) };
   const subtask = await resolved.db.collection("subtasks").findOne({ _id: new ObjectId(subtaskId), taskId: resolved.task._id });
   if (!subtask) return { response: NextResponse.json({ error: "Subtask not found." }, { status: 404 }) };
+  if (!canEditSubtask(resolved.project, resolved.sprint, resolved.task, subtask, resolved.user.id)) {
+    return { response: NextResponse.json({ error: "Only the project owner, a creator or the assignee can change this subtask." }, { status: 403 }) };
+  }
   return { ...resolved, subtask };
 }
 
@@ -31,6 +36,8 @@ export async function PATCH(request: Request, context: RouteContext) {
       updates.status = body.status;
     }
     await resolved.db.collection("subtasks").updateOne({ _id: resolved.subtask._id }, { $set: updates });
+    const changes = changesBetween(resolved.subtask, updates, { title: "Title", status: "Status" });
+    if (changes.length) await recordHistory(resolved.db, { projectId: resolved.project._id, kind: "subtask", itemId: resolved.subtask._id, itemTitle: updates.title ?? resolved.subtask.title, taskId: resolved.task._id, sprintId: resolved.task.sprintId, user: resolved.user, action: "updated", changes });
     return NextResponse.json({ ok: true });
   } catch (error) {
     console.error("Subtask update failed", error);
@@ -46,6 +53,7 @@ export async function DELETE(_request: Request, context: RouteContext) {
       resolved.db.collection("subtasks").deleteOne({ _id: resolved.subtask._id }),
       resolved.db.collection("comments").deleteMany({ subtaskId: resolved.subtask._id }),
     ]);
+    await recordHistory(resolved.db, { projectId: resolved.project._id, kind: "subtask", itemId: resolved.subtask._id, itemTitle: resolved.subtask.title, taskId: resolved.task._id, sprintId: resolved.task.sprintId, user: resolved.user, action: "deleted", changes: snapshotOf(resolved.subtask, { title: "Title", status: "Status" }) });
     return NextResponse.json({ ok: true });
   } catch (error) {
     console.error("Subtask deletion failed", error);

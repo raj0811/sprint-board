@@ -8,7 +8,7 @@ export function Topbar({ projectName, onOpenMenu }: TopbarProps) {
     <button onClick={onOpenMenu} className="grid size-10 place-items-center rounded-lg text-ink-soft hover:bg-canvas lg:hidden" aria-label="Open projects menu"><Icon name="menu" size={20} /></button>
     <div className="flex min-w-0 items-center gap-2 text-sm text-muted">
       <span className="hidden sm:inline">Projects</span>
-      {projectName && <><Icon name="chev" size={14} className="hidden shrink-0 sm:block" /><strong className="truncate font-semibold text-ink">{projectName}</strong></>}
+      <Icon name="chev" size={14} className="hidden shrink-0 sm:block" /><strong className="truncate font-semibold text-ink">{projectName ?? "Overview"}</strong>
     </div>
     <ThemeToggle className="ml-auto size-10" />
   </header>;

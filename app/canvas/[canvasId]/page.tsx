@@ -5,7 +5,7 @@ import { CanvasEditor } from "@/components/canvas/canvas-editor";
 import { requireUser } from "@/lib/auth";
 import { getCanvasForUser } from "@/lib/canvas";
 
-export const metadata: Metadata = { title: "Canvas — Orbit" };
+export const metadata: Metadata = { title: "Canvas", robots: { index: false, follow: false } };
 
 export default function CanvasPage({ params }: { params: Promise<{ canvasId: string }> }) {
   return <Suspense fallback={<main className="grid h-dvh place-items-center bg-canvas text-sm text-muted">Loading canvas…</main>}>

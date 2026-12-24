@@ -4,11 +4,14 @@ import { Fragment, useEffect, useRef, useState, type CSSProperties } from "react
 import { closestCorners, DndContext, DragOverlay, type DragEndEvent, type DragOverEvent, type DragStartEvent } from "@dnd-kit/core";
 import { arrayMove } from "@dnd-kit/sortable";
 import type { Sprint, Task, TaskStatus } from "@/lib/board-data";
+import { BOARD_STATUSES, columnOf, type BoardStatus } from "@/lib/status";
 import { BoardColumn, statusDots } from "@/components/sprint/board-column";
 import { SprintTabs } from "@/components/sprint/sprint-tabs";
 import { TaskCard } from "@/components/sprint/task-card";
 import { ColumnResizer } from "@/components/sprint/column-resizer";
 import { TaskTable } from "@/components/sprint/task-table";
+import { SprintHistory } from "@/components/sprint/sprint-history";
+import { SprintPie } from "@/components/sprint/sprint-pie";
 import { ImageGallery } from "@/components/ui/image-gallery";
 import { ExpandableText } from "@/components/ui/expandable-text";
 import { useStoredString } from "@/lib/use-stored-value";
@@ -16,9 +19,9 @@ import { Icon } from "@/components/ui/icon";
 import { useDragSensors } from "@/components/ui/sortable";
 import { daysUntil, formatDate } from "@/lib/format";
 
-export type StatusFilter = "All" | TaskStatus;
-export type BoardColumns = Record<TaskStatus, string[]>;
-const statuses: TaskStatus[] = ["To do", "In progress", "Done"];
+export type StatusFilter = "All" | BoardStatus;
+export type BoardColumns = Record<BoardStatus, string[]>;
+const statuses = BOARD_STATUSES;
 
 type SprintBoardProps = {
   projectId: string;
@@ -68,7 +71,8 @@ function resizeColumns(base: number[], index: number, delta: number): number[] {
 }
 
 function columnsFrom(tasks: Task[]): BoardColumns {
-  return { "To do": tasks.filter((task) => task.status === "To do").map((task) => task.id), "In progress": tasks.filter((task) => task.status === "In progress").map((task) => task.id), Done: tasks.filter((task) => task.status === "Done").map((task) => task.id) };
+  const ids = (column: BoardStatus) => tasks.filter((task) => columnOf(task.status) === column).map((task) => task.id);
+  return { "To do": ids("To do"), "In progress": ids("In progress"), Done: ids("Done") };
 }
 
 export function SprintBoard(props: SprintBoardProps) {
@@ -118,18 +122,19 @@ export function SprintBoard(props: SprintBoardProps) {
 
   const needle = query.trim().toLowerCase();
   const matching = needle ? tasks.filter((task) => `${task.title} ${task.description} ${task.key} ${task.assignee}`.toLowerCase().includes(needle)) : tasks;
-  const counts = Object.fromEntries(statuses.map((status) => [status, matching.filter((task) => task.status === status).length])) as Record<TaskStatus, number>;
+  const counts = Object.fromEntries(statuses.map((status) => [status, matching.filter((task) => columnOf(task.status) === status).length])) as Record<BoardStatus, number>;
   const columnProps = { onStatusChange: props.onStatusChange, onEditTask: props.onEditTask, onDeleteTask: props.onDeleteTask, onCreateTask };
   const taskById = new Map(tasks.map((task) => [task.id, task]));
   // Dragging only makes sense with the full board visible.
   const canDrag = !needle && filter === "All";
-  const columnTasks = (status: TaskStatus) => columns[status].flatMap((id) => {
+  const columnTasks = (column: BoardStatus) => columns[column].flatMap((id) => {
     const task = taskById.get(id);
-    return task ? [{ ...task, status }] : [];
+    // Keep Blocked, Review etc.; only a card dragged in from another column takes the column's name.
+    return task ? [{ ...task, status: columnOf(task.status) === column ? task.status : column as TaskStatus }] : [];
   });
 
-  const containerOf = (id: string): TaskStatus | undefined =>
-    id.startsWith("column:") ? id.slice("column:".length) as TaskStatus : statuses.find((status) => columns[status].includes(id));
+  const containerOf = (id: string): BoardStatus | undefined =>
+    id.startsWith("column:") ? id.slice("column:".length) as BoardStatus : statuses.find((status) => columns[status].includes(id));
 
   function onDragStart({ active }: DragStartEvent) {
     setActiveId(String(active.id));
@@ -177,6 +182,7 @@ export function SprintBoard(props: SprintBoardProps) {
   return <section>
     {tabs}
     <SprintHeader {...props} />
+    <SprintPie tasks={tasks} />
 
     {/* Toolbar */}
     <div className="mb-4 mt-5 flex flex-col gap-3 sm:flex-row sm:items-center">
@@ -215,12 +221,12 @@ export function SprintBoard(props: SprintBoardProps) {
                 onStep={(delta) => saveWidths(resizeColumns(widths, index, delta))}
                 onReset={() => setStoredWidths(null)}
               />}
-              <BoardColumn status={status} sortable={canDrag} tasks={canDrag ? columnTasks(status) : matching.filter((task) => task.status === status)}
+              <BoardColumn status={status} sortable={canDrag} tasks={canDrag ? columnTasks(status) : matching.filter((task) => columnOf(task.status) === status)}
                 style={{ "--col-grow": widths[index] } as CSSProperties}
                 className="w-[85%] shrink-0 snap-start sm:w-[60%] md:w-auto md:shrink md:[flex:var(--col-grow)_1_0%]" {...columnProps} />
             </Fragment>)}
           </div>
-          : <TaskTable status={filter} tasks={matching.filter((task) => task.status === filter)} {...columnProps} />}
+          : <TaskTable status={filter} tasks={matching.filter((task) => columnOf(task.status) === filter)} {...columnProps} />}
         <DragOverlay dropAnimation={{ duration: 180, easing: "ease-out" }}>
           {activeTask && <TaskCard task={activeTask} onStatusChange={() => {}} onEdit={() => {}} onDelete={() => {}} dragState="overlay" />}
         </DragOverlay>
@@ -235,6 +241,7 @@ export function SprintBoard(props: SprintBoardProps) {
 }
 
 function SprintHeader({ projectId, tasks, sprint, onEditSprint, onError }: SprintBoardProps) {
+  const [historyOpen, setHistoryOpen] = useState(false);
   if (!sprint) return null;
   const active = sprint.status.toLowerCase() === "active";
   const done = tasks.filter((task) => task.status === "Done").length;
@@ -256,14 +263,16 @@ function SprintHeader({ projectId, tasks, sprint, onEditSprint, onError }: Sprin
         </div>}
       </div>
       <div className="flex shrink-0 items-center gap-1">
-        <button onClick={() => onEditSprint(sprint)} className="grid size-9 place-items-center rounded-lg text-muted hover:bg-canvas hover:text-ink" aria-label="Edit sprint" title="Edit sprint"><Icon name="edit" size={17} /></button>
+        <button onClick={() => setHistoryOpen(true)} className="grid size-9 place-items-center rounded-lg text-muted hover:bg-canvas hover:text-ink" aria-label="Sprint history" title="History"><Icon name="clock" size={17} /></button>
+        {sprint.canEdit && <button onClick={() => onEditSprint(sprint)} className="grid size-9 place-items-center rounded-lg text-muted hover:bg-canvas hover:text-ink" aria-label="Edit sprint" title="Edit sprint"><Icon name="edit" size={17} /></button>}
       </div>
     </div>
     {sprint.description && <ExpandableText key={sprint.id} text={sprint.description} lines={3} className="mt-3 text-sm leading-relaxed text-ink-soft" />}
-    <ImageGallery key={sprint.id} variant="strip" images={sprint.images} apiBase={`/api/projects/${projectId}/sprints/${sprint.id}/images`} onError={onError} />
+    <ImageGallery key={sprint.id} readOnly={!sprint.canEdit} variant="strip" images={sprint.images} apiBase={`/api/projects/${projectId}/sprints/${sprint.id}/images`} onError={onError} />
     <div className="mt-4 flex items-center gap-3">
       <div className="h-2 flex-1 overflow-hidden rounded-full bg-line" role="progressbar" aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100} aria-label="Sprint progress"><div className="h-full rounded-full bg-gradient-to-r from-brand-500 to-[#9d84f5] transition-all duration-500" style={{ width: `${percent}%` }} /></div>
       <span className="shrink-0 text-[13px] text-muted"><strong className="font-semibold text-ink">{done}</strong>/{tasks.length} done · {percent}%</span>
     </div>
+    {historyOpen && <SprintHistory projectId={projectId} sprintId={sprint.id} name={sprint.name} onClose={() => setHistoryOpen(false)} />}
   </div>;
 }

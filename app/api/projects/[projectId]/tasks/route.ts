@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { ObjectId } from "mongodb";
 import { getCurrentUser } from "@/lib/auth";
 import { getDatabase } from "@/lib/mongodb";
+import { recordHistory } from "@/lib/history";
 import { findAccessibleProject } from "@/lib/project-access";
 import { dateRangeIsValid, isValidDateOnly } from "@/lib/date-validation";
 
@@ -48,6 +49,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ pro
       createdAt: new Date(),
       updatedAt: new Date(),
     });
+    await recordHistory(db, { projectId: projectRef, kind: "task", itemId: result.insertedId, itemTitle: title, taskId: result.insertedId, sprintId: sprint._id, user, action: "created" });
     return NextResponse.json({ id: String(result.insertedId) }, { status: 201 });
   } catch (error) {
     console.error("Task creation failed", error);

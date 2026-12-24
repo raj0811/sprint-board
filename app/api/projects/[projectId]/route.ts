@@ -54,6 +54,7 @@ export async function DELETE(_request: Request, { params }: RouteContext) {
       db.collection("sprints").deleteMany(scope),
       db.collection("features").deleteMany(scope),
       db.collection("invites").deleteMany(scope),
+      db.collection("history").deleteMany(scope),
       // Catch any leftovers not reached through a task.
       db.collection("subtasks").deleteMany(scope),
       db.collection("comments").deleteMany(scope),

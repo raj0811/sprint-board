@@ -4,6 +4,8 @@ import { getCurrentUser } from "@/lib/auth";
 import { deleteTasksWhere } from "@/lib/cascade";
 import { dateRangeIsValid, isValidDateOnly } from "@/lib/date-validation";
 import { getDatabase } from "@/lib/mongodb";
+import { changesBetween, recordHistory, snapshotOf, TASK_FIELDS } from "@/lib/history";
+import { canEditSprint } from "@/lib/permissions";
 import { findAccessibleProject } from "@/lib/project-access";
 
 type RouteContext = { params: Promise<{ projectId: string; sprintId: string }> };
@@ -20,6 +22,7 @@ export async function PATCH(request: Request, { params }: RouteContext) {
     if (!project) return NextResponse.json({ error: "Project not found." }, { status: 404 });
     const sprint = await db.collection("sprints").findOne({ _id: new ObjectId(sprintId), projectId: project._id });
     if (!sprint) return NextResponse.json({ error: "Sprint not found." }, { status: 404 });
+    if (!canEditSprint(project, sprint, user.id)) return NextResponse.json({ error: "Only the project owner or the sprint creator can edit this sprint." }, { status: 403 });
 
     const body = await request.json() as { title?: string; description?: string; startDate?: string; deadline?: string };
     const updates: Record<string, string | Date | null> = { updatedAt: new Date() };
@@ -44,6 +47,8 @@ export async function PATCH(request: Request, { params }: RouteContext) {
       updates.endDate = body.deadline || null;
     }
     await db.collection("sprints").updateOne({ _id: sprint._id }, { $set: updates });
+    const changes = changesBetween(sprint, updates, { name: "Name", description: "Description", startDate: "Start date", deadline: "Deadline" });
+    if (changes.length) await recordHistory(db, { projectId: project._id, kind: "sprint", itemId: sprint._id, itemTitle: updates.name ?? sprint.name, sprintId: sprint._id, user, action: "updated", changes });
     return NextResponse.json({ ok: true });
   } catch (error) {
     console.error("Sprint update failed", error);
@@ -68,6 +73,7 @@ export async function DELETE(request: Request, { params }: RouteContext) {
     if (!project) return NextResponse.json({ error: "Project not found." }, { status: 404 });
     const sprint = await db.collection("sprints").findOne({ _id: new ObjectId(sprintId), projectId: project._id });
     if (!sprint) return NextResponse.json({ error: "Sprint not found." }, { status: 404 });
+    if (!canEditSprint(project, sprint, user.id)) return NextResponse.json({ error: "Only the project owner or the sprint creator can delete this sprint." }, { status: 403 });
 
     const moveTo = new URL(request.url).searchParams.get("moveTo");
     if (moveTo) {
@@ -85,10 +91,13 @@ export async function DELETE(request: Request, { params }: RouteContext) {
         })));
       }
     } else {
+      const doomed = await db.collection("tasks").find({ projectId: project._id, sprintId: sprint._id }).toArray();
       await deleteTasksWhere(db, { projectId: project._id, sprintId: sprint._id });
+      await Promise.all(doomed.map((task) => recordHistory(db, { projectId: project._id, kind: "task", itemId: task._id, itemTitle: task.title, taskId: task._id, sprintId: sprint._id, user, action: "deleted", changes: snapshotOf(task, TASK_FIELDS) })));
     }
 
     await db.collection("sprints").deleteOne({ _id: sprint._id });
+    await recordHistory(db, { projectId: project._id, kind: "sprint", itemId: sprint._id, itemTitle: sprint.name, sprintId: sprint._id, user, action: moveTo ? "deleted (tasks moved)" : "deleted (with its tasks)" });
 
     const wasActive = ["active", "in progress"].includes(String(sprint.status ?? "").toLowerCase());
     if (wasActive) {

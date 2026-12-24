@@ -13,19 +13,21 @@ type ImageGalleryProps = {
   /** POST endpoint for new images; each image is removed with DELETE `${apiBase}/${id}`. */
   apiBase: string;
   onError: (message: string) => void;
+  /** View only: no adding or removing. */
+  readOnly?: boolean;
   /** "panel": a card with heading and grid (task page). "strip": a compact row of thumbnails (sprint header). */
   variant?: "panel" | "strip";
 };
 
 /** Thumbnails with upload (button, drag-and-drop or paste), remove, and a full-screen viewer. */
-export function ImageGallery({ images, apiBase, onError, variant = "panel" }: ImageGalleryProps) {
+export function ImageGallery({ images, apiBase, onError, variant = "panel", readOnly = false }: ImageGalleryProps) {
   const router = useRouter();
   const inputRef = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(0);
   const [dragOver, setDragOver] = useState(false);
   const [viewing, setViewing] = useState<number | null>(null);
   const [removing, setRemoving] = useState<string | null>(null);
-  const full = images.length >= MAX_IMAGES_PER_ITEM;
+  const full = readOnly || images.length >= MAX_IMAGES_PER_ITEM;
 
   async function upload(files: File[]) {
     if (!files.length || uploading) return;
@@ -51,7 +53,7 @@ export function ImageGallery({ images, apiBase, onError, variant = "panel" }: Im
   }
 
   const imageFiles = (list: FileList | null | undefined) => Array.from(list ?? []).filter((file) => file.type.startsWith("image/"));
-  const dropProps = {
+  const dropProps = readOnly ? {} : {
     onDragOver: (event: DragEvent) => { if (event.dataTransfer.types.includes("Files")) { event.preventDefault(); setDragOver(true); } },
     onDragLeave: (event: DragEvent) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDragOver(false); },
     onDrop: (event: DragEvent) => { event.preventDefault(); setDragOver(false); void upload(imageFiles(event.dataTransfer.files)); },
@@ -59,8 +61,10 @@ export function ImageGallery({ images, apiBase, onError, variant = "panel" }: Im
   };
 
   const picker = <input ref={inputRef} type="file" accept={ACCEPTED_IMAGE_TYPES.join(",")} multiple hidden onChange={(event) => { void upload(imageFiles(event.target.files)); event.target.value = ""; }} />;
-  const viewer = viewing !== null && images[viewing] && <ImageViewer images={images} index={viewing} onIndex={setViewing} onClose={() => setViewing(null)} onRemove={remove} removing={removing} />;
+  const viewer = viewing !== null && images[viewing] && <ImageViewer images={images} index={viewing} onIndex={setViewing} onClose={() => setViewing(null)} onRemove={readOnly ? undefined : remove} removing={removing} />;
   const pending = Array.from({ length: uploading }, (_, index) => <li key={`pending-${index}`} className="grid aspect-square place-items-center rounded-xl border border-dashed border-brand-200 bg-brand-50 text-brand-500"><Spinner /></li>);
+
+  if (readOnly && !images.length) return null;
 
   if (variant === "strip") {
     return <div {...dropProps} tabIndex={-1} className={`mt-4 rounded-xl outline-none transition ${dragOver ? "ring-2 ring-brand-200" : ""}`}>
@@ -101,7 +105,7 @@ export function ImageGallery({ images, apiBase, onError, variant = "panel" }: Im
           <button type="button" onClick={() => setViewing(index)} className="block size-full overflow-hidden rounded-xl border border-line bg-sunken hover:border-line-strong focus-visible:ring-2 focus-visible:ring-brand-200" aria-label={`View ${image.name}`} title={image.name}>
             <img src={image.thumbUrl} alt="" loading="lazy" className={`size-full object-cover transition ${removing === image.id ? "opacity-40" : ""}`} />
           </button>
-          <button type="button" onClick={() => remove(image)} disabled={removing === image.id} className="absolute right-1.5 top-1.5 grid size-7 place-items-center rounded-lg bg-black/60 text-white transition-opacity hover:bg-danger-ink focus:opacity-100 can-hover:opacity-0 can-hover:group-hover:opacity-100" aria-label={`Remove ${image.name}`}><Icon name="trash" size={14} /></button>
+          {!readOnly && <button type="button" onClick={() => remove(image)} disabled={removing === image.id} className="absolute right-1.5 top-1.5 grid size-7 place-items-center rounded-lg bg-black/60 text-white transition-opacity hover:bg-danger-ink focus:opacity-100 can-hover:opacity-0 can-hover:group-hover:opacity-100" aria-label={`Remove ${image.name}`}><Icon name="trash" size={14} /></button>}
         </li>)}
         {pending}
       </ul>}
@@ -119,7 +123,7 @@ type ImageViewerProps = {
   index: number;
   onIndex: (index: number) => void;
   onClose: () => void;
-  onRemove: (image: ImageAttachment) => void;
+  onRemove?: (image: ImageAttachment) => void;
   removing: string | null;
 };
 
@@ -145,7 +149,7 @@ function ImageViewer({ images, index, onIndex, onClose, onRemove, removing }: Im
     <div className="flex h-14 shrink-0 items-center gap-2 px-3 pt-[env(safe-area-inset-top)] text-sm text-white/80 sm:px-5">
       <span className="min-w-0 flex-1 truncate">{image.name}{count > 1 && <span className="ml-2 text-white/50">{index + 1} / {count}</span>}</span>
       <a href={image.url} target="_blank" rel="noreferrer" className="flex h-9 items-center gap-1.5 rounded-lg px-3 hover:bg-white/10">Open original</a>
-      <button type="button" onClick={() => onRemove(image)} disabled={removing === image.id} className="grid size-9 place-items-center rounded-lg hover:bg-white/10 hover:text-[#f28b82] disabled:opacity-50" aria-label={`Remove ${image.name}`} title="Remove image"><Icon name="trash" size={17} /></button>
+      {onRemove && <button type="button" onClick={() => onRemove(image)} disabled={removing === image.id} className="grid size-9 place-items-center rounded-lg hover:bg-white/10 hover:text-[#f28b82] disabled:opacity-50" aria-label={`Remove ${image.name}`} title="Remove image"><Icon name="trash" size={17} /></button>}
       <button type="button" onClick={onClose} className="grid size-9 place-items-center rounded-lg hover:bg-white/10" aria-label="Close viewer"><Icon name="close" /></button>
     </div>
     <div className="flex min-h-0 flex-1 items-center justify-center gap-3 px-2 pb-[calc(1rem+env(safe-area-inset-bottom))] sm:px-5" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>

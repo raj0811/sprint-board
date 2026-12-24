@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type MouseEventHandler, type TouchEventHandler } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { SidebarSearch } from "@/components/sidebar-search";
 import { closestCenter, DndContext, type DragEndEvent } from "@dnd-kit/core";
 import { restrictToVerticalAxis } from "@dnd-kit/modifiers";
 import { arrayMove, SortableContext, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
@@ -10,6 +11,7 @@ import { GripHandle, sortableStyle, useDragSensors } from "@/components/ui/sorta
 import { send } from "@/lib/api-client";
 import { Avatar } from "@/components/ui/avatar";
 import { Icon } from "@/components/ui/icon";
+import { DEVELOPER } from "@/lib/developer";
 import { initialsOf } from "@/lib/format";
 import type { ProjectOption } from "@/lib/board-data";
 
@@ -20,6 +22,7 @@ type SidebarProps = {
   userEmail: string;
   open: boolean;
   onClose: () => void;
+  onOpen: () => void;
   onAddProject: () => void;
   /** Desktop only: shrink to a narrow rail of project dots. The mobile drawer is always full width. */
   collapsed: boolean;
@@ -28,7 +31,7 @@ type SidebarProps = {
 
 const projectColors = ["bg-[#9278f2]", "bg-[#5fb6e0]", "bg-[#f19a6f]", "bg-[#5cc39a]", "bg-[#e07fb4]", "bg-[#e5bf4f]"];
 
-export function Sidebar({ projects, selectedProjectId, userName, userEmail, open, onClose, onAddProject, collapsed, onToggleCollapsed }: SidebarProps) {
+export function Sidebar({ projects, selectedProjectId, userName, userEmail, open, onClose, onOpen, onAddProject, collapsed, onToggleCollapsed }: SidebarProps) {
   // Close the mobile drawer with Escape.
   useEffect(() => {
     if (!open) return;
@@ -49,6 +52,15 @@ export function Sidebar({ projects, selectedProjectId, userName, userEmail, open
         <button onClick={onToggleCollapsed} className="hidden size-9 shrink-0 place-items-center rounded-lg text-muted hover:bg-canvas hover:text-ink lg:grid" aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"} aria-expanded={!collapsed} title={collapsed ? "Expand sidebar (Ctrl+B)" : "Collapse sidebar (Ctrl+B)"}><Icon name={collapsed ? "panelOpen" : "panelClose"} size={19} /></button>
       </div>
 
+      <SidebarSearch collapsed={collapsed} onExpand={onToggleCollapsed} onOpen={onOpen} onNavigate={onClose} />
+
+      <div className="px-3 pt-2">
+        <Link href="/" onClick={onClose} aria-current={selectedProjectId ? undefined : "page"} title={collapsed ? "Overview" : undefined}
+          className={`flex h-10 items-center gap-3 rounded-lg px-3 text-sm transition-colors ${rail("lg:justify-center lg:px-0")} ${selectedProjectId ? "text-ink-soft hover:bg-canvas" : "bg-brand-50 font-semibold text-brand-700"}`}>
+          <Icon name="grid" size={16} /><span className={rail("lg:sr-only")}>Overview</span>
+        </Link>
+      </div>
+
       <div className={`flex items-center justify-between px-5 pb-2 pt-4 ${rail("lg:justify-center lg:px-0")}`}>
         <span className={`text-[11px] font-semibold uppercase tracking-wider text-faint ${rail("lg:hidden")}`}>Projects</span>
         <button onClick={() => { onAddProject(); onClose(); }} className="grid size-7 place-items-center rounded-md text-muted hover:bg-brand-50 hover:text-brand-600" aria-label="New project" title="New project"><Icon name="plus" size={16} /></button>
@@ -58,6 +70,13 @@ export function Sidebar({ projects, selectedProjectId, userName, userEmail, open
           ? <ProjectList projects={projects} selectedProjectId={selectedProjectId} collapsed={collapsed} onNavigate={onClose} />
           : <button onClick={() => { onAddProject(); onClose(); }} title="Create your first project" className={`mx-1 mt-1 flex w-[calc(100%-0.5rem)] items-center gap-2 rounded-lg border border-dashed border-line px-3 py-3 text-left text-sm text-muted hover:border-brand-200 hover:text-brand-600 ${rail("lg:justify-center lg:px-0")}`}><Icon name="plus" size={16} /><span className={rail("lg:hidden")}>Create your first project</span></button>}
       </nav>
+
+      <div className="shrink-0 px-3 pb-2">
+        <Link href="/developer" onClick={onClose} title={collapsed ? "About developer" : undefined} className={`flex h-10 items-center gap-3 rounded-lg px-3 text-sm text-ink-soft hover:bg-canvas ${rail("lg:justify-center lg:px-0")}`}>
+          {/* eslint-disable-next-line @next/next/no-img-element -- externally hosted avatar */}
+          <img src={DEVELOPER.photo} alt="" className="size-6 shrink-0 rounded-full object-cover" /><span className={rail("lg:sr-only")}>About developer</span>
+        </Link>
+      </div>
 
       <div className={`flex shrink-0 items-center gap-3 border-t border-line px-4 py-3 ${rail("lg:flex-col lg:gap-2 lg:px-0")}`}>
         <span title={collapsed ? `${userName} · ${userEmail}` : undefined}><Avatar initials={initialsOf(userName)} color="plum" /></span>
@@ -75,7 +94,10 @@ function colorFor(id: string) {
   return projectColors[hash % projectColors.length];
 }
 
-/** Sidebar projects; drag the handle to set your own order (saved per user). */
+/** Releasing a dragged row also fires a click on its link; cancelling it stops the drop from opening the project. */
+const blockClick = (event: MouseEvent) => event.preventDefault();
+
+/** Sidebar projects; drag a row (or its handle) to set your own order (saved per user). */
 function ProjectList({ projects, selectedProjectId, collapsed, onNavigate }: { projects: ProjectOption[]; selectedProjectId?: string; collapsed: boolean; onNavigate: () => void }) {
   const router = useRouter();
   const sensors = useDragSensors();
@@ -89,7 +111,16 @@ function ProjectList({ projects, selectedProjectId, collapsed, onNavigate }: { p
   const byId = new Map(projects.map((project) => [project.id, project]));
   const items = order ? order.flatMap((id) => byId.get(id) ?? []) : projects;
 
+  function onDragStart() {
+    window.addEventListener("click", blockClick, true);
+  }
+  function releaseClick() {
+    // The click arrives right after the drop, so unblock on the next tick.
+    setTimeout(() => window.removeEventListener("click", blockClick, true));
+  }
+
   async function onDragEnd({ active, over }: DragEndEvent) {
+    releaseClick();
     if (!over || active.id === over.id) return;
     const ids = items.map((project) => project.id);
     const next = arrayMove(ids, ids.indexOf(String(active.id)), ids.indexOf(String(over.id)));
@@ -105,7 +136,7 @@ function ProjectList({ projects, selectedProjectId, collapsed, onNavigate }: { p
   }
 
   return <>
-    <DndContext sensors={sensors} collisionDetection={closestCenter} modifiers={[restrictToVerticalAxis]} onDragEnd={onDragEnd}>
+    <DndContext id="sidebar-projects" sensors={sensors} collisionDetection={closestCenter} modifiers={[restrictToVerticalAxis]} onDragStart={onDragStart} onDragCancel={releaseClick} onDragEnd={onDragEnd}>
       <SortableContext items={items.map((project) => project.id)} strategy={verticalListSortingStrategy}>
         <ul className="grid gap-0.5">
           {items.map((project) => <ProjectRow key={project.id} project={project} active={project.id === selectedProjectId} collapsed={collapsed} onNavigate={onNavigate} />)}
@@ -120,11 +151,12 @@ function ProjectRow({ project, active, collapsed, onNavigate }: { project: Proje
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: project.id });
   const railOnly = collapsed ? "lg:hidden" : "";
   return <li ref={setNodeRef} style={sortableStyle(transform, transition)} className={`group/project relative flex items-center rounded-lg ${isDragging ? "z-10 bg-surface shadow-lg ring-1 ring-line-strong" : ""}`}>
-    <Link href={`/?project=${project.id}`} onClick={onNavigate} aria-current={active ? "page" : undefined} title={collapsed ? project.name : undefined}
-      className={`flex h-10 min-w-0 flex-1 items-center gap-3 rounded-lg pl-3 pr-9 text-sm transition-colors ${collapsed ? "lg:justify-center lg:px-0" : ""} ${active ? "bg-brand-50 font-semibold text-brand-700" : "text-ink-soft hover:bg-canvas"}`}>
+    {/* Mouse and touch only: keyboard reordering stays on the handle, so Enter still opens the project. */}
+    <Link href={`/?project=${project.id}`} onClick={onNavigate} onMouseDown={listeners?.onMouseDown as MouseEventHandler | undefined} onTouchStart={listeners?.onTouchStart as TouchEventHandler | undefined} draggable={false} aria-current={active ? "page" : undefined} title={collapsed ? project.name : undefined}
+      className={`flex h-10 min-w-0 flex-1 select-none items-center [-webkit-touch-callout:none] gap-3 rounded-lg pl-3 pr-9 text-sm transition-colors ${collapsed ? "lg:justify-center lg:px-0" : ""} ${active ? "bg-brand-50 font-semibold text-brand-700" : "text-ink-soft hover:bg-canvas"}`}>
       {project.logo
         // eslint-disable-next-line @next/next/no-img-element -- imgbb thumbnail
-        ? <img src={project.logo.thumbUrl} alt="" className={`size-5 shrink-0 rounded-md object-cover ${collapsed ? "lg:size-7" : ""}`} />
+        ? <img src={project.logo.thumbUrl} alt="" draggable={false} className={`size-5 shrink-0 rounded-md object-cover ${collapsed ? "lg:size-7" : ""}`} />
         : <span className={`size-2.5 shrink-0 rounded-[3px] ${colorFor(project.id)} ${collapsed ? "lg:size-3" : ""}`} />}
       <span className={`min-w-0 flex-1 truncate ${collapsed ? "lg:sr-only" : ""}`}>{project.name}</span>
       {project.shared && <span title="Shared with you" className={`shrink-0 text-faint ${railOnly}`}><Icon name="users" size={14} /></span>}

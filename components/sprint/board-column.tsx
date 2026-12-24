@@ -4,14 +4,15 @@ import type { CSSProperties } from "react";
 import { useDroppable } from "@dnd-kit/core";
 import { SortableContext, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import type { Task, TaskStatus } from "@/lib/board-data";
+import type { BoardStatus } from "@/lib/status";
 import { Icon } from "@/components/ui/icon";
 import { GripHandle, sortableStyle } from "@/components/ui/sortable";
 import { TaskCard } from "@/components/sprint/task-card";
 
-export const statusDots: Record<TaskStatus, string> = { "To do": "bg-faint", "In progress": "bg-brand-500", Done: "bg-success" };
+export const statusDots: Record<BoardStatus, string> = { "To do": "bg-faint", "In progress": "bg-brand-500", Done: "bg-success" };
 
 /** Drop-target id for a column (used when a column is empty or a card is dropped below the last one). */
-export const columnDropId = (status: TaskStatus) => `column:${status}`;
+export const columnDropId = (status: BoardStatus) => `column:${status}`;
 
 type CardActions = {
   onStatusChange: (id: string, status: TaskStatus) => void;
@@ -20,7 +21,7 @@ type CardActions = {
 };
 
 type BoardColumnProps = CardActions & {
-  status: TaskStatus;
+  status: BoardStatus;
   tasks: Task[];
   wide?: boolean;
   /** When true, cards can be dragged within and between columns. */
@@ -55,10 +56,10 @@ export function BoardColumn({ status, tasks, wide, sortable = false, className =
 }
 
 function SortableTaskCard({ task, onStatusChange, onEditTask, onDeleteTask }: CardActions & { task: Task }) {
-  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: task.id });
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: task.id, disabled: { draggable: !task.canEdit } });
   return <div ref={setNodeRef} style={sortableStyle(transform, transition)}>
     <TaskCard task={task} onStatusChange={onStatusChange} onEdit={onEditTask} onDelete={onDeleteTask}
       dragState={isDragging ? "placeholder" : undefined}
-      handle={<GripHandle label={`Move ${task.title}`} attributes={attributes} listeners={listeners} className="size-7" />} />
+      handle={task.canEdit ? <GripHandle label={`Move ${task.title}`} attributes={attributes} listeners={listeners} className="size-7" /> : undefined} />
   </div>;
 }

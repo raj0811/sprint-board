@@ -133,13 +133,13 @@ export function CanvasEditor({ canvas }: { canvas: CanvasDocument }) {
       <Link href={taskHref} onClick={() => { if (dirty.current) void save(); }} className="flex h-10 shrink-0 items-center gap-2 rounded-lg px-2 text-sm font-medium text-ink-soft hover:bg-canvas" title={`Back to ${canvas.task.key}`}>
         <Icon name="back" size={18} /><span className="hidden sm:inline">{canvas.task.key}</span>
       </Link>
-      <input value={title} onChange={(event) => setTitle(event.target.value)} onBlur={saveTitle} onKeyDown={(event) => { if (event.key === "Enter") event.currentTarget.blur(); }} aria-label="Canvas title" maxLength={200} className="h-9 min-w-0 flex-1 rounded-lg bg-transparent px-2 text-base font-semibold outline-none hover:bg-canvas focus:bg-canvas focus:ring-2 focus:ring-brand-100 sm:max-w-md sm:text-sm" />
+      <input value={title} onChange={(event) => setTitle(event.target.value)} onBlur={saveTitle} readOnly={!canvas.canEdit} onKeyDown={(event) => { if (event.key === "Enter") event.currentTarget.blur(); }} aria-label="Canvas title" maxLength={200} className="h-9 min-w-0 flex-1 rounded-lg bg-transparent px-2 text-base font-semibold outline-none hover:bg-canvas focus:bg-canvas focus:ring-2 focus:ring-brand-100 sm:max-w-md sm:text-sm" />
       <span role="status" title={error || undefined} className={`ml-auto hidden shrink-0 items-center gap-1.5 text-xs sm:flex ${saveState === "error" ? "text-danger-ink" : "text-muted"}`}>
         <i className={`size-1.5 rounded-full ${saveState === "saved" ? "bg-success" : saveState === "error" ? "bg-danger-ink" : "bg-warning-ink"}`} />{status}
       </span>
-      <button onClick={() => void save()} disabled={saveState === "saving"} className="flex h-9 shrink-0 items-center gap-1.5 rounded-lg bg-brand-500 px-3 text-xs font-semibold text-white hover:bg-brand-600 disabled:opacity-60 sm:ml-0">
+      {canvas.canEdit && <button onClick={() => void save()} disabled={saveState === "saving"} className="flex h-9 shrink-0 items-center gap-1.5 rounded-lg bg-brand-500 px-3 text-xs font-semibold text-white hover:bg-brand-600 disabled:opacity-60 sm:ml-0">
         <Icon name="check" size={15} /><span className="sm:hidden">{saveState === "saved" ? "Saved" : "Save"}</span><span className="hidden sm:inline">Save</span>
-      </button>
+      </button>}
       <ThemeToggle className="size-9 shrink-0" />
     </header>
     {error && <p role="alert" className="m-0 bg-danger-soft px-4 py-2 text-sm text-danger-ink">{error}</p>}
@@ -150,6 +150,7 @@ export function CanvasEditor({ canvas }: { canvas: CanvasDocument }) {
           excalidrawAPI={(api) => { apiRef.current = api; }}
           initialData={initialData}
           onChange={onChange}
+          viewModeEnabled={!canvas.canEdit}
           theme={dark ? "dark" : "light"}
           name={title}
           UIOptions={{ canvasActions: { toggleTheme: false, loadScene: false, saveToActiveFile: false, export: false } }}

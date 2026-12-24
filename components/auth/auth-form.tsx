@@ -34,7 +34,7 @@ export function AuthForm() {
   return <main className="grid min-h-screen place-items-center bg-canvas px-5 py-10 relative">
     <ThemeToggle className="absolute right-4 top-4" />
     <section className="w-full max-w-[420px] rounded-2xl border border-line bg-surface p-6 shadow-[0_12px_40px_#28243d0a] sm:p-9">
-      <div className="mb-8 flex items-center gap-2.5 text-[21px] font-bold tracking-[-.8px]"><span className="grid size-8 place-items-center rounded-[10px] bg-brand-500 text-white"><Icon name="spark" size={19} /></span>orbit</div>
+      <div className="mb-8 flex items-center gap-2.5 text-[21px] font-bold tracking-[-.8px]"><span className="grid size-8 place-items-center rounded-[10px] bg-brand-500 text-white"><Icon name="spark" size={19} /></span>Sprint Board</div>
       <p className="mb-2 text-[10px] font-bold tracking-[1.1px] text-brand-500">YOUR WORKSPACE</p>
       <h1 className="m-0 text-[25px] font-bold tracking-[-.7px] text-ink">{mode === "login" ? "Welcome back" : "Create your account"}</h1>
       <p className="mb-7 mt-2 text-sm text-muted">{mode === "login" ? "Sign in to continue to your projects." : "Create an account to access your workspace."}</p>
@@ -45,7 +45,7 @@ export function AuthForm() {
         {error && <p role="alert" className="m-0 rounded-lg bg-danger-soft px-3 py-2.5 text-xs text-danger-ink">{error}</p>}
         <button disabled={busy} className="mt-1 flex h-12 items-center justify-center rounded-xl bg-brand-500 sm:h-11 px-4 text-sm font-semibold text-white shadow-sm hover:bg-brand-600 disabled:cursor-wait disabled:opacity-60">{busy ? "Please wait…" : mode === "login" ? "Sign in" : "Create account"}</button>
       </form>
-      <p className="mb-0 mt-6 text-center text-xs text-muted">{mode === "login" ? "New to Orbit?" : "Already have an account?"} <button onClick={() => { setMode(mode === "login" ? "register" : "login"); setError(""); }} className="font-semibold text-brand-600 hover:underline">{mode === "login" ? "Create an account" : "Sign in"}</button></p>
+      <p className="mb-0 mt-6 text-center text-xs text-muted">{mode === "login" ? "New to Sprint Board?" : "Already have an account?"} <button onClick={() => { setMode(mode === "login" ? "register" : "login"); setError(""); }} className="font-semibold text-brand-600 hover:underline">{mode === "login" ? "Create an account" : "Sign in"}</button></p>
     </section>
   </main>;
 }

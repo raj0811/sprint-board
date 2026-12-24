@@ -1,4 +1,5 @@
 const paths: Record<string, string> = {
+  arrow: "M7 17 17 7M8 7h9v9",
   grid: "M3 3h7v7H3zM14 3h7v7h-7zM14 14h7v7h-7zM3 14h7v7H3z",
   search: "m20 20-4.5-4.5M18 10.5a7.5 7.5 0 1 1-15 0 7.5 7.5 0 0 1 15 0Z",
   plus: "M12 5v14m-7-7h14",

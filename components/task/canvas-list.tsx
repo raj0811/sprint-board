@@ -8,9 +8,9 @@ import { send } from "@/lib/api-client";
 import { timeAgo } from "@/lib/format";
 import type { CanvasSummary } from "@/lib/canvas";
 
-type CanvasListProps = { canvases: CanvasSummary[]; apiBase: string; onError: (message: string) => void };
+type CanvasListProps = { canvases: CanvasSummary[]; apiBase: string; onError: (message: string) => void; readOnly?: boolean };
 
-export function CanvasList({ canvases, apiBase, onError }: CanvasListProps) {
+export function CanvasList({ canvases, apiBase, onError, readOnly = false }: CanvasListProps) {
   const router = useRouter();
   const [creating, setCreating] = useState(false);
 
@@ -35,11 +35,11 @@ export function CanvasList({ canvases, apiBase, onError }: CanvasListProps) {
   return <section className="rounded-2xl border border-line bg-surface p-4 shadow-sm sm:p-5">
     <div className="mb-3 flex items-center gap-2">
       <h2 className="m-0 flex items-center gap-2 text-base font-semibold"><Icon name="canvas" size={18} className="text-muted" />Canvases<span className="text-sm font-normal text-faint">{canvases.length}</span></h2>
-      <button onClick={create} disabled={creating} className="ml-auto flex h-9 items-center gap-1.5 rounded-lg border border-line px-3 text-sm font-medium text-ink-soft hover:border-line-strong hover:bg-canvas disabled:opacity-60"><Icon name="plus" size={16} />{creating ? "Creating…" : "New canvas"}</button>
+      {!readOnly && <button onClick={create} disabled={creating} className="ml-auto flex h-9 items-center gap-1.5 rounded-lg border border-line px-3 text-sm font-medium text-ink-soft hover:border-line-strong hover:bg-canvas disabled:opacity-60"><Icon name="plus" size={16} />{creating ? "Creating…" : "New canvas"}</button>}
     </div>
 
     {canvases.length === 0
-      ? <button onClick={create} disabled={creating} className="flex w-full flex-col items-center gap-2 rounded-xl border border-dashed border-line-strong px-4 py-8 text-center text-sm text-muted hover:border-brand-200 hover:text-brand-600">
+      ? readOnly ? <p className="m-0 py-4 text-center text-sm text-faint">No canvases</p> : <button onClick={create} disabled={creating} className="flex w-full flex-col items-center gap-2 rounded-xl border border-dashed border-line-strong px-4 py-8 text-center text-sm text-muted hover:border-brand-200 hover:text-brand-600">
           <Icon name="canvas" size={24} />
           <span>Draw a flowchart, wireframe or architecture diagram for this task.</span>
         </button>
@@ -57,7 +57,7 @@ export function CanvasList({ canvases, apiBase, onError }: CanvasListProps) {
                 <Link href={`/canvas/${canvas.id}`} className="block truncate text-sm font-semibold text-ink after:absolute after:inset-0">{canvas.title}</Link>
                 <span suppressHydrationWarning className="block truncate text-xs text-muted">Edited {timeAgo(canvas.updatedAt)}{canvas.updatedByName && ` by ${canvas.updatedByName}`}</span>
               </div>
-              <button onClick={() => remove(canvas)} className="relative z-10 grid size-8 shrink-0 place-items-center rounded-lg text-faint transition-opacity hover:bg-danger-soft hover:text-danger-ink focus:opacity-100 can-hover:opacity-0 can-hover:group-hover:opacity-100" aria-label={`Delete ${canvas.title}`}><Icon name="trash" size={15} /></button>
+              {!readOnly && <button onClick={() => remove(canvas)} className="relative z-10 grid size-8 shrink-0 place-items-center rounded-lg text-faint transition-opacity hover:bg-danger-soft hover:text-danger-ink focus:opacity-100 can-hover:opacity-0 can-hover:group-hover:opacity-100" aria-label={`Delete ${canvas.title}`}><Icon name="trash" size={15} /></button>}
             </div>
           </li>)}
         </ul>}

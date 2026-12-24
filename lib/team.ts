@@ -2,7 +2,7 @@ import "server-only";
 import { ObjectId, type Db, type Document } from "mongodb";
 import { getDatabase } from "@/lib/mongodb";
 
-export type TeamMember = { id: string; name: string; email: string; role: "owner" | "member" };
+export type TeamMember = { id: string; name: string; email: string; role: "owner" | "admin" | "member" };
 export type TeamInvite = { id: string; email: string; createdAt: string };
 export type Team = { isOwner: boolean; members: TeamMember[]; invites: TeamInvite[] };
 
@@ -13,6 +13,11 @@ export function ownerIdOf(project: Document) {
 
 export function isProjectOwner(project: Document, userId: string) {
   return ownerIdOf(project) === userId;
+}
+
+/** A member the owner has given admin access: they can edit, assign and delete any task. */
+export function isProjectAdmin(project: Document, userId: string) {
+  return Array.isArray(project.adminIds) && project.adminIds.map(String).includes(userId) && memberIdsOf(project).includes(userId);
 }
 
 function memberIdsOf(project: Document): string[] {
@@ -30,7 +35,7 @@ export async function getProjectTeam(db: Db, project: Document, currentUserId: s
   const members: TeamMember[] = ids.flatMap((id) => {
     const user = byId.get(id);
     if (!user) return [];
-    return [{ id, name: String(user.name || user.email || "Unknown"), email: String(user.email ?? ""), role: id === ownerId ? "owner" as const : "member" as const }];
+    return [{ id, name: String(user.name || user.email || "Unknown"), email: String(user.email ?? ""), role: id === ownerId ? "owner" as const : isProjectAdmin(project, id) ? "admin" as const : "member" as const }];
   });
   return {
     isOwner: ownerId === currentUserId,

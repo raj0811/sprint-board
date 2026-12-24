@@ -5,7 +5,7 @@ import { TaskDetailView } from "@/components/task/task-detail";
 import { requireUser } from "@/lib/auth";
 import { getTaskDetail } from "@/lib/task-detail";
 
-export const metadata: Metadata = { title: "Task — Orbit" };
+export const metadata: Metadata = { title: "Task", robots: { index: false, follow: false } };
 
 export default function TaskPage({ params }: { params: Promise<{ taskId: string }> }) {
   return <Suspense fallback={<main className="grid min-h-screen place-items-center bg-canvas text-sm text-muted">Loading task…</main>}>

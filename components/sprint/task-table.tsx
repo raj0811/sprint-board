@@ -1,14 +1,16 @@
+import { useContext } from "react";
 import Link from "next/link";
 import type { Task, TaskStatus } from "@/lib/board-data";
+import type { BoardStatus } from "@/lib/status";
 import { statusDots } from "@/components/sprint/board-column";
 import { kindStyles, priorityStyles } from "@/components/sprint/task-card";
-import { Avatar } from "@/components/ui/avatar";
+import { AssignContext, AssigneeSelect } from "@/components/ui/assignee-select";
 import { Icon } from "@/components/ui/icon";
 import { StatusSelect } from "@/components/ui/status-select";
 import { daysUntil, dueLabel, formatDate } from "@/lib/format";
 
 type TaskTableProps = {
-  status: TaskStatus;
+  status: BoardStatus;
   tasks: Task[];
   onStatusChange: (id: string, status: TaskStatus) => void;
   onEditTask: (task: Task) => void;
@@ -40,7 +42,7 @@ export function TaskTable({ status, tasks, onStatusChange, onEditTask, onDeleteT
               <th scope="col" className={th}>Task</th>
               <th scope="col" className={`${th} w-20`}>Type</th>
               <th scope="col" className={`${th} w-24`}>Priority</th>
-              <th scope="col" className={`${th} w-40`}>Assignee</th>
+              <th scope="col" className={`${th} w-48`}>Assignee</th>
               <th scope="col" className={`${th} w-32`}>Due</th>
               <th scope="col" className={`${th} w-20 text-center`}>Subtasks</th>
               <th scope="col" className={`${th} w-14 text-center`}><span className="sr-only">Comments</span><Icon name="chat" size={14} className="mx-auto" /></th>
@@ -58,6 +60,7 @@ export function TaskTable({ status, tasks, onStatusChange, onEditTask, onDeleteT
 }
 
 function TaskRow({ task, onStatusChange, onEdit, onDelete }: { task: Task; onStatusChange: TaskTableProps["onStatusChange"]; onEdit: (task: Task) => void; onDelete: (task: Task) => void }) {
+  const assign = useContext(AssignContext);
   const done = task.status === "Done";
   const days = task.deadline && !done ? daysUntil(task.deadline) : null;
   const dueTone = days === null ? "text-ink-soft" : days < 0 ? "bg-danger-soft text-danger-ink" : days <= 2 ? "bg-warning-soft text-warning-ink" : "text-ink-soft";
@@ -72,9 +75,7 @@ function TaskRow({ task, onStatusChange, onEdit, onDelete }: { task: Task; onSta
     <td className={td}><span className={`rounded-md px-1.5 py-0.5 text-[11px] font-semibold ${kindStyles[task.kind] || neutralBadge}`}>{task.kind}</span></td>
     <td className={td}><span className={`rounded-md px-1.5 py-0.5 text-[11px] font-semibold ${priorityStyles[task.priority] || neutralBadge}`}>{task.priority}</span></td>
     <td className={td}>
-      {task.assignee !== "Unassigned"
-        ? <span className="flex min-w-0 items-center gap-2"><Avatar initials={task.initials} color={task.color} size="sm" /><span className="truncate text-ink-soft">{task.assignee}</span></span>
-        : dash}
+      <AssigneeSelect task={task} {...assign} />
     </td>
     <td className={`${td} whitespace-nowrap`}>
       {task.deadline
@@ -90,12 +91,12 @@ function TaskRow({ task, onStatusChange, onEdit, onDelete }: { task: Task; onSta
     </td>
     <td className={`${td} text-center text-xs text-ink-soft`}>{task.commentCount > 0 ? task.commentCount : dash}</td>
     <td className={`${td} text-center text-xs text-ink-soft`}>{task.images.length > 0 ? task.images.length : dash}</td>
-    <td className={td}><StatusSelect value={task.status} size="sm" label={`Status for ${task.title}`} onChange={(status) => onStatusChange(task.id, status)} /></td>
+    <td className={td}><StatusSelect disabled={!task.canEdit} value={task.status} size="sm" label={`Status for ${task.title}`} onChange={(status) => onStatusChange(task.id, status)} /></td>
     <td className={td}>
-      <div className="flex justify-end transition-opacity focus-within:opacity-100 can-hover:opacity-0 can-hover:group-hover:opacity-100">
+      {task.canEdit && <div className="flex justify-end transition-opacity focus-within:opacity-100 can-hover:opacity-0 can-hover:group-hover:opacity-100">
         <button onClick={() => onEdit(task)} className="grid size-8 place-items-center rounded-lg text-faint hover:bg-surface hover:text-ink" aria-label={`Edit ${task.title}`}><Icon name="edit" size={15} /></button>
         <button onClick={() => onDelete(task)} className="grid size-8 place-items-center rounded-lg text-faint hover:bg-danger-soft hover:text-danger-ink" aria-label={`Delete ${task.title}`}><Icon name="trash" size={15} /></button>
-      </div>
+      </div>}
     </td>
   </tr>;
 }

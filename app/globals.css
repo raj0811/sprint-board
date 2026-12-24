@@ -87,3 +87,7 @@ option { background-color: var(--color-surface); color: var(--color-ink); }
 /* Hide horizontal scrollbars on the mobile board while keeping it scrollable. */
 .no-scrollbar { scrollbar-width: none; }
 .no-scrollbar::-webkit-scrollbar { display: none; }
+
+/* Scroll-in animation (components/developer/reveal.tsx). `translate` leaves hover transforms alone. */
+[data-reveal="hidden"] { opacity: 0; translate: 0 28px; }
+[data-reveal="shown"] { transition: opacity 0.7s ease var(--reveal-delay), translate 0.7s ease var(--reveal-delay); }
